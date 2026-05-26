@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh; background: #FAF8F0;
+    user-select: none;
+  }
+  .container {
+    text-align: center; padding: 48px;
+    background: #FFFFFF; border-radius: 24px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.08);
+    max-width: 420px; width: 100%;
+  }
+  .tabs {
+    display: flex; gap: 8px; margin-bottom: 36px;
+  }
+  .tab {
+    flex: 1; padding: 10px 0; border: none;
+    border-radius: 8px; cursor: pointer;
+    font-size: 14px; font-weight: 600;
+    background: #F0EBE3; color: #909090;
+    transition: all 0.3s;
+  }
+  .tab.active { color: #fff; }
+  .tab[data-mode="work"].active { background: #C04848; }
+  .tab[data-mode="shortBreak"].active { background: #5B9ECF; }
+  .tab[data-mode="longBreak"].active { background: #6BAF7B; }
+  .tab:hover:not(.active) { background: #E5DFD5; color: #606060; }
+  .timer-display {
+    font-size: 96px; font-weight: 300; color: #484848;
+    font-variant-numeric: tabular-nums; letter-spacing: 4px;
+    margin-bottom: 8px; line-height: 1;
+  }
+  .phase-label {
+    font-size: 16px; color: #909090; margin-bottom: 36px;
+    letter-spacing: 2px;
+  }
+  .progress-ring { margin-bottom: 36px; }
+  .progress-ring circle {
+    fill: none; stroke-width: 6;
+    transition: stroke-dashoffset 1s linear, stroke 0.3s;
+  }
+  .ring-bg { stroke: #F0EBE3; }
+  .ring-fg { stroke: #C04848; stroke-linecap: round;
+    transform: rotate(-90deg); transform-origin: center;
+    transition: stroke-dashoffset 1s linear, stroke 0.3s; }
+  .controls { display: flex; gap: 12px; justify-content: center; }
+  .btn {
+    width: 56px; height: 56px; border-radius: 50%;
+    border: none; cursor: pointer; font-size: 22px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    color: #909090;
+  }
+  .btn-start {
+    background: #C04848; color: #fff;
+    width: 64px; height: 64px; font-size: 26px;
+    transition: all 0.3s;
+  }
+  .btn-start:hover { background: #A03838; transform: scale(1.05); }
+  .btn-start.break-active { background: #5B9ECF; }
+  .btn-start.break-active:hover { background: #4A8AB8; }
+  .btn-start.long-break-active { background: #6BAF7B; }
+  .btn-start.long-break-active:hover { background: #5A9A6A; }
+  .btn-secondary {
+    background: #F0EBE3; color: #909090;
+  }
+  .btn-secondary:hover { background: #E5DFD5; color: #484848; }
+  .session-count {
+    margin-top: 28px; font-size: 13px; color: #909090;
+  }
+  .session-count span { color: #C04848; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="tabs">
+    <button class="tab active" data-mode="work">专注</button>
+    <button class="tab" data-mode="shortBreak">短休息</button>
+    <button class="tab" data-mode="longBreak">长休息</button>
+  </div>
+
+  <svg class="progress-ring" width="240" height="240" viewBox="0 0 240 240">
+    <circle class="ring-bg" cx="120" cy="120" r="108" />
+    <circle class="ring-fg" cx="120" cy="120" r="108"
+            stroke-dasharray="678.58" stroke-dashoffset="0" />
+  </svg>
+
+  <div class="timer-display" id="timer">25:00</div>
+  <div class="phase-label" id="phaseLabel">专注时间</div>
+
+  <div class="controls">
+    <button class="btn btn-secondary" id="btnReset" title="重置">↺</button>
+    <button class="btn btn-start" id="btnStart" title="开始">▶</button>
+    <button class="btn btn-secondary" id="btnSkip" title="跳过">⏭</button>
+  </div>
+
+  <div class="session-count">
+    已完成 <span id="sessionCount">0</span> 个番茄
+  </div>
+</div>
+
+<audio id="alarmSound" preload="auto">
+  <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACAf39/f4B/f3+AgH9/f3+Af39/gIB/f39/gH9/f4CAf39/f4B/f3+AgH9/f3+Af39/gIB/f39/gH9/f4CAf39/f4B/f3+AgH9/f3+Af39/gIB/f39/gH9/f4CAf39/f4B/f3+AgH9/f3+Af39/gIB/f39/gH9/f4B/f3+AgICAgICAgIGBgYGCgoKCg4ODg4SEhISFhYWGhoaHh4eIiIiJiYqKioqLi4uMjIyNjY6Ojo6Pj4+QkJCRkZGSkpKSkpOTk5OTk5OTk5OTk5KSkpKRkZGSkpCQkJCPj46Ojo2NjYyMjIuLioqKiYmJiIiHh4eGhoWFhYSEg4ODgoKCgYGBgICAf39/fn5+fX18fHx8e3t7enp6eXl5eHh4d3d3dnZ2dXV1dHR0c3Nzc3NycnJxcXFwcHBvb29vb25ubm1tbWxsbGtra2pqamlpaWhoaGdnZ2ZmZmVlZWRkZGNjY2JiYmFhYWBgYF9fX15eXl1dXV1cXFxbW1taWlpZWVlYWFhYV1dXVlZWVVVVVFRUU1NTUlJSUVFRUVBQUE9PT05OTk1NTUxMTExLS0tKSkpJSUlISEhHR0dGRkZGRUVFREQ= " type="audio/wav">
+</audio>
+
+<script>
+const RING_CIRCUMFERENCE = 2 * Math.PI * 108; // 678.58
+
+const MODES = {
+  work:       { label: '专注时间', minutes: 25, next: 'shortBreak', color: '#C04848' },
+  shortBreak: { label: '短休息',   minutes: 5,  next: 'work',       color: '#5B9ECF' },
+  longBreak:  { label: '长休息',   minutes: 15, next: 'work',       color: '#6BAF7B' },
+};
+
+let state = {
+  mode: 'work',
+  totalSeconds: 25 * 60,
+  remainingSeconds: 25 * 60,
+  running: false,
+  sessionCount: 0,
+};
+
+const els = {
+  timer:      document.getElementById('timer'),
+  phaseLabel: document.getElementById('phaseLabel'),
+  btnStart:   document.getElementById('btnStart'),
+  btnReset:   document.getElementById('btnReset'),
+  btnSkip:    document.getElementById('btnSkip'),
+  ringFg:     document.querySelector('.ring-fg'),
+  tabs:       document.querySelectorAll('.tab'),
+  sessionCount: document.getElementById('sessionCount'),
+  alarm:      document.getElementById('alarmSound'),
+};
+
+let intervalId = null;
+
+function formatTime(secs) {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+function updateDisplay() {
+  els.timer.textContent = formatTime(state.remainingSeconds);
+  const ratio = state.remainingSeconds / state.totalSeconds;
+  els.ringFg.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - ratio);
+}
+
+function switchMode(mode) {
+  state.mode = mode;
+  state.running = false;
+  clearInterval(intervalId);
+  state.totalSeconds = MODES[mode].minutes * 60;
+  state.remainingSeconds = state.totalSeconds;
+  els.btnStart.textContent = '▶';
+  els.phaseLabel.textContent = MODES[mode].label;
+  els.tabs.forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+  els.ringFg.style.stroke = MODES[mode].color;
+  els.btnStart.classList.toggle('break-active', mode === 'shortBreak');
+  els.btnStart.classList.toggle('long-break-active', mode === 'longBreak');
+  els.sessionCount.style.color = mode === 'work' ? '#C04848' : '#909090';
+  updateDisplay();
+}
+
+function tick() {
+  if (state.remainingSeconds <= 0) {
+    clearInterval(intervalId);
+    state.running = false;
+    els.btnStart.textContent = '▶';
+    els.alarm.play().catch(() => {});
+
+    if (state.mode === 'work') {
+      state.sessionCount++;
+      els.sessionCount.textContent = state.sessionCount;
+      // After 4 work sessions, use long break
+      const next = state.sessionCount % 4 === 0 ? 'longBreak' : 'shortBreak';
+      switchMode(next);
+    } else {
+      switchMode('work');
+    }
+    return;
+  }
+  state.remainingSeconds--;
+  updateDisplay();
+}
+
+els.btnStart.addEventListener('click', () => {
+  if (state.running) {
+    // Pause
+    state.running = false;
+    clearInterval(intervalId);
+    els.btnStart.textContent = '▶';
+  } else {
+    // Start / Resume
+    state.running = true;
+    els.btnStart.textContent = '⏸';
+    intervalId = setInterval(tick, 1000);
+  }
+});
+
+els.btnReset.addEventListener('click', () => {
+  state.running = false;
+  clearInterval(intervalId);
+  state.remainingSeconds = state.totalSeconds;
+  els.btnStart.textContent = '▶';
+  updateDisplay();
+});
+
+els.btnSkip.addEventListener('click', () => {
+  clearInterval(intervalId);
+  state.running = false;
+  els.btnStart.textContent = '▶';
+  if (state.mode === 'work') {
+    state.sessionCount++;
+    els.sessionCount.textContent = state.sessionCount;
+  }
+  const next = state.mode === 'work'
+    ? (state.sessionCount % 4 === 0 ? 'longBreak' : 'shortBreak')
+    : 'work';
+  switchMode(next);
+});
+
+els.tabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    const mode = tab.dataset.mode;
+    if (mode !== state.mode) {
+      clearInterval(intervalId);
+      switchMode(mode);
+    }
+  });
+});
+
+// Space key to start/pause
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    els.btnStart.click();
+  }
+});
+
+updateDisplay();
+</script>
+</body>
+</html>
